@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+
+# Build / upload artifacts
+project.zip
+
+# Experimental model checkpoints (keep only the shipped model)
+rl/*.pt
+!rl/dqn_model.pt
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Uncomment to keep the BFS datasets out of git (they are ~28 MB):
+# data/puzzles/*.pkl
