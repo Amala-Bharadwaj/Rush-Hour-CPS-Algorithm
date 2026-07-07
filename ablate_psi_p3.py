@@ -1,8 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-Ablation on the hard puzzle (Puzzle 3, 52-move).  32 surcharge combinations.
-Uses max_seeds=2 to keep runtime tractable.
-"""
 import itertools
 import time
 from final_code_optimized import solve, fill_puzzle, extract_vehicles

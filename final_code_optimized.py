@@ -1,51 +1,14 @@
-"""
-Rush Hour - Congestion Potential Search (CPS)
-=============================================
-Algorithm:  Gibbs-sampled Markov chain on the Rush Hour state space,
-            guided by a congestion-game potential function Phi derived
-            from Rosenthal (1973) and Monderer & Shapley (1996).
-
-Two-layer optimisation:
-
-  LAYER 1 - In-search (inside CPS):
-
-    1. Move-efficiency potential  Psi(s,t) = Phi(s) - alpha*Delta_best(s) + beta*t
-       The -alpha*Delta_best term rewards states from which a large Phi
-       improvement is available next step, while beta*t penalises long
-       paths.
-
-    2. Online loop elimination
-       Maintains a full-state hash of every accepted board position.
-       When the algorithm returns to a previously seen state, the
-       entire segment between the two visits is excised immediately.
-
-    3. Blocking-change filter
-       Structurally neutral moves are deprioritised.
-
-    4. Minimum sufficient move filter
-       Over-movement receives a surcharge.
-
-  LAYER 2 - Post-search (after CPS returns a path):
-
-    Local compression: merge consecutive same-vehicle moves, cancel
-    inverse pairs, and replay windows to find shorter sub-sequences.
-"""
-
 import math
 import random
 from collections import deque
 from itertools import permutations
 
-# ==============================================================================
 #  GLOBAL CONSTANTS & HYPERPARAMETERS
-# ==============================================================================
 BOARD_SIZE = 6
 LARGE_M    = 1000
 MAX_DEPTH  = 6
 
-# ==============================================================================
 #  PARSING AND UTILITIES
-# ==============================================================================
 def fill_puzzle(puzzle_str):
     s = ''.join(c for c in puzzle_str if c not in ';, ')
     return [[s[r * BOARD_SIZE + c] for c in range(BOARD_SIZE)]
@@ -102,11 +65,8 @@ def print_board(vehicles, positions):
             row_str += '  -> EXIT'
         print(f"  {row_str}")
 
-# ==============================================================================
 #  MOVE GENERATION
-# ==============================================================================
 def generate_moves(vehicles, positions):
-    """Generate all legal single-vehicle slides from the current position."""
     grid = build_grid(vehicles, positions)
     moves = []
     for label, v in vehicles.items():
@@ -131,9 +91,7 @@ def generate_moves(vehicles, positions):
     return moves
 
 
-# ==============================================================================
 #  CORE POTENTIAL FUNCTION (Phi)
-# ==============================================================================
 def exit_corridor(red, pos_r, exit_col):
     return frozenset(
         (red['fixed'], col) for col in range(pos_r + red['size'], exit_col + 1)
@@ -167,18 +125,9 @@ def steps_to_clear_vehicle(v_j, pos_j, v_i, pos_i):
                 break
     return best
 
-# ──────────────────────────────────────────────────────────────────────────────
 #  HELPERS FOR RICH Φ
-# ──────────────────────────────────────────────────────────────────────────────
 
 def _best_clearing_path(v, pos, corridor_set, grid):
-    """
-    For vehicle v at pos, find the min-delta direction in which v can
-    geometrically clear the corridor.  Returns
-        (direction, delta, entered_cells_set, occupied_count)
-    or None if there is no in-bounds clearing path.
-    occupied_count = cells in entered_cells currently held by non-v vehicles.
-    """
     label       = v['label']
     current_set = set(get_cells(v, pos))
     best        = None
@@ -200,7 +149,6 @@ def _best_clearing_path(v, pos, corridor_set, grid):
 
 
 def _has_any_move(v, pos, grid):
-    """True iff v can slide at least one cell in either direction."""
     label = v['label']
     for direction in (+1, -1):
         new_pos = pos + direction
@@ -220,10 +168,6 @@ def _has_any_move(v, pos, grid):
 
 def _deps_closure(j_label, vehicles, positions, corridor_set, grid,
                   seen=None, depth=0, max_depth=4):
-    """
-    Transitive set of vehicles (including j) that must move for j to
-    clear its best clearing path.  Depth-bounded.
-    """
     if seen is None:
         seen = set()
     if j_label in seen or depth > max_depth:
@@ -246,37 +190,13 @@ def _deps_closure(j_label, vehicles, positions, corridor_set, grid,
     return result
 
 
-# ──────────────────────────────────────────────────────────────────────────────
 #  RICH Φ POTENTIAL
-# ──────────────────────────────────────────────────────────────────────────────
 
 # Weights for the ten Φ terms.  Starting points from the design doc.
 W_B, W_C, W_E, W_M, W_D, W_T, W_G, W_L = 1.0, 1.0, 0.3, 3.0, 2.0, 5.0, 2.0, 0.1
 
 
 def compute_phi(vehicles, positions, red_label, exit_col):
-    """
-    Rich congestion potential
-
-        Φ = d_R + κ + W_B·B + W_C·C + W_E·E + W_M·M + W_D·D
-                    + W_T·T + W_G·G + W_L·ℓ
-
-    Terms
-        d_R : red distance to exit
-        κ   : corridor cells occupied by non-red vehicles
-        B   : number of distinct corridor blockers
-        C   : sum of min clearing distances over blockers
-              (BOARD_SIZE penalty if a blocker has no clearing path)
-        E   : occupied cells along blockers' best clearing paths
-        M   : corridor blockers with zero legal single-cell moves
-        D   : size of the transitive dependency closure (depth-bounded)
-        T   : mutual-blocking pairs among corridor blockers
-        G   : corridor blockers with no empty adjacent cell in either
-              direction (zero adjacent-gap)
-        ℓ   : occupied cells in corridor ∪ blockers' clearing channels
-
-    Φ(s) = 0  ⟺  the red car has exited.
-    """
     red       = vehicles[red_label]
     pos_r     = positions[red_label]
     red_front = pos_r + red['size'] - 1
@@ -390,11 +310,8 @@ def compute_phi(vehicles, positions, red_label, exit_col):
     )
 
 
-# ==============================================================================
 #  PHI CACHE - avoids recomputing Phi for states we've already scored
-# ==============================================================================
 class PhiCache:
-    """LRU-style cache for Phi values keyed by state_key."""
     def __init__(self, vehicles, red_label, exit_col, maxsize=100000):
         self.vehicles  = vehicles
         self.red_label = red_label
@@ -417,11 +334,8 @@ class PhiCache:
         return val
 
 
-# ==============================================================================
 #  SURCHARGES
-# ==============================================================================
 def is_neutral(label, new_pos, vehicles, positions, red_label, exit_col):
-    """Return True if moving `label` changes no blocking relationship."""
     red  = vehicles[red_label]
     corr = exit_corridor(red, positions[red_label], exit_col)
     v    = vehicles[label]
@@ -451,7 +365,6 @@ def is_neutral(label, new_pos, vehicles, positions, red_label, exit_col):
 
 def over_move_surcharge(label, delta, new_pos, vehicles, current,
                         red_label, exit_col, lam, phi_cache):
-    """Penalise sliding further than necessary."""
     OVER_MOVE_FACTOR = 3
     abs_delta = abs(delta)
     if abs_delta <= 1:
@@ -472,34 +385,17 @@ def over_move_surcharge(label, delta, new_pos, vehicles, current,
     return lam * (abs_delta - min_sufficient) * OVER_MOVE_FACTOR
 
 
-# ==============================================================================
 #  GOAL TEST
-# ==============================================================================
 def is_goal(vehicles, positions, red_label, exit_col):
     red = vehicles[red_label]
     return positions[red_label] + red['size'] - 1 >= exit_col
 
 
-# ==============================================================================
 #  CPS SOLVER - Gibbs + M-H + Loop Excision + Restarts
-# ==============================================================================
 def solve_cps(vehicles, start_pos, red_label, exit_col,
               max_steps=80000, seed=42, verbose=True,
               global_blacklist=None, tabu_window=60,
               surcharges=None):
-    """
-    Congestion Potential Search with:
-      - Psi(s,t) potential with CLAMPED step penalty
-      - Gibbs sampling with log-sum-exp numerical stability
-      - Metropolis-Hastings acceptance (disabled on plateaus)
-      - Online loop elimination + temperature reheat on loop detection
-      - Tabu filter to prevent immediate reversal ping-pong
-      - Aggressive plateau exploration mode
-
-    `surcharges` (dict or None): which Ψ surcharges to apply. Keys are
-    'novelty', 'tabu', 'blacklist', 'neutral', 'overmove'; values are
-    bools. None (default) enables all of them — original behavior.
-    """
     # Default: all surcharges enabled (matches original behavior).
     if surcharges is None:
         surcharges = {'novelty':   True,
@@ -846,22 +742,10 @@ def solve_cps(vehicles, start_pos, red_label, exit_col,
     return None
 
 
-# ==============================================================================
 #  MULTI-SEED WRAPPER
-# ==============================================================================
 def solve(vehicles, start_pos, red_label, exit_col,
           max_seeds=10, steps_per_seed=80000, verbose=True,
           best_of_n=None, surcharges=None):
-    """
-    Run CPS with multiple seeds.
-
-    R1 (best-of-N seeds): instead of returning the first raw solution,
-    collect solutions from multiple successful seeds, compress each,
-    and return the shortest compressed path.  `best_of_n` controls how
-    many *successful* seeds to collect before stopping (default: all
-    seeds up to max_seeds).  A larger value gives a higher-quality
-    solution at linear compute cost.
-    """
     if best_of_n is None:
         best_of_n = max_seeds
 
@@ -903,9 +787,7 @@ def solve(vehicles, start_pos, red_label, exit_col,
     return best_path
 
 
-# ==============================================================================
 #  POST-SEARCH COMPRESSION
-# ==============================================================================
 def _diff_moves(pos_a, pos_b):
     return [(lbl, pos_b[lbl] - pos_a[lbl])
             for lbl in sorted(pos_a) if pos_b[lbl] != pos_a[lbl]]
@@ -951,7 +833,6 @@ def _replay(vehicles, move_list, start_positions):
     return states
 
 def compress_path(vehicles, path, verbose=True):
-    """Apply merge, cancel, and window-replay compression strategies."""
 
     def _merge_consecutive(p):
         changed = False
@@ -973,15 +854,6 @@ def compress_path(vehicles, path, verbose=True):
         return changed
 
     def _cancel_inverse(p):
-        """
-        Cancel a pair +d / −d on the same vehicle with no intermediate
-        moves of that vehicle between them.  Correctness: replay the
-        intermediate moves from p[i] (skipping the cancelled pair) and
-        splice ONLY if the replay succeeds AND lands on p[j+1].  This
-        catches cases where an intermediate move relied on the vehicle
-        being temporarily out of the way; if we put it back, that move
-        may become illegal and the cancellation must be rejected.
-        """
         changed = False
         i = 0
         while i < len(p) - 2:
@@ -1063,19 +935,6 @@ def compress_path(vehicles, path, verbose=True):
         return changed
 
     def _greedy_prune(p):
-        """
-        R4: Greedy move-pruning.  For each position i, try removing
-        move i and replaying moves i+1..end from p[i-1].  If the replay
-        is legal and ends at p[-1] (same goal state), the move at i is
-        redundant and can be deleted.  Runs until no move is removable.
-        This directly targets kick-walk residue and any move that
-        turned out to be unnecessary for the final solution.
-
-        Skipped on very long paths (> 300 moves) — at that scale the
-        cheap passes haven't converged yet and O(n²·n) pruning would
-        cost minutes.  After merge/cancel/window finish, paths are
-        typically well under this threshold.
-        """
         if len(p) > 300:
             return False
         changed = False
@@ -1141,9 +1000,7 @@ def compress_path(vehicles, path, verbose=True):
     return compressed
 
 
-# ==============================================================================
 #  MAIN
-# ==============================================================================
 if __name__ == "__main__":
     import sys
     sys.stdout.reconfigure(encoding='utf-8')

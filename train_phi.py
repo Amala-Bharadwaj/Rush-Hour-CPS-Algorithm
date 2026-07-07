@@ -1,47 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-train_phi.py
-============
-
-Method 2 training: learn the 10 Φ weights from BFS-labelled flashcards
-using cross-entropy loss against the Boltzmann distribution over
-candidate next states.
-
-Implements the procedure spec'd in `first draft-optimizing weights algorithm.md`:
-
-    forward pass  : Φ(c) = w · f_standardized(c)
-                    p(c) = exp(-Φ(c)/T) / Σ exp(-Φ(c')/T)
-                    P_good = Σ_{g ∈ G} p(g)
-                    L = -log(P_good), averaged across flashcards
-
-    closed-form gradient:
-        ∂L/∂w_i = (1/N) · Σ_flashcards (1/T) · (E_q[f_i] - E_p[f_i])
-                  + γ · w_i
-
-    update        : w ← w - η · g           (vanilla gradient descent)
-
-Standardisation is computed once over the training corpus's reachable
-states.  Temperature T is the natural unit (1.0) in standardised space.
-
-Outputs:
-    learned_phi.npz        — learned standardised weights + stats
-        w_std              : (10,) learned weights, in standardised feature space
-        w_raw              : (10,) equivalent weights for raw features
-                              (apply directly inside compute_phi)
-        mu                 : (10,) feature means used for standardisation
-        sigma              : (10,) feature stds used for standardisation
-        loss_history       : per-epoch training loss
-        test_loss_history  : per-epoch held-out loss
-        config             : training settings as a JSON string
-
-    data/corpus_split.json — train/test puzzle ids (reproducible)
-
-Usage:
-    python train_phi.py [--lr 0.01] [--gamma 0.0] [--epochs 200]
-                        [--tolerance 1e-5] [--seed 42]
-                        [--puzzles-dir data/puzzles]
-                        [--output learned_phi.npz]
-"""
 import argparse
 import json
 import pickle
@@ -60,11 +16,8 @@ EXIT_COL  = 5
 T_DEFAULT = 1.0   # constant temperature in standardised feature space
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Loading + train/test split
-# ─────────────────────────────────────────────────────────────────────────────
 def load_puzzles(puzzles_dir):
-    """Load every puzzle pickle file from a directory."""
     files = sorted(Path(puzzles_dir).glob('puzzle_*.pkl'))
     puzzles = []
     for f in files:
@@ -74,7 +27,6 @@ def load_puzzles(puzzles_dir):
 
 
 def split_corpus(puzzles, test_fraction=0.2, seed=42, save_path=None):
-    """Return (train_puzzles, test_puzzles); optionally save split to JSON."""
     rng = np.random.default_rng(seed)
     n = len(puzzles)
     indices = np.arange(n)
@@ -95,16 +47,8 @@ def split_corpus(puzzles, test_fraction=0.2, seed=42, save_path=None):
     return train, test
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Feature precomputation
-# ─────────────────────────────────────────────────────────────────────────────
 def precompute_features_for_puzzles(puzzles, verbose=True):
-    """
-    Compute the 10-feature vector for every state in every puzzle's
-    distance_map.  Returns:
-        features_array : (N_total_states, 10) numpy array (raw features)
-        index_lookup   : dict mapping (puzzle_id, state_key) → row index
-    """
     if verbose:
         total_states = sum(len(p['distance_map']) for p in puzzles)
         print(f'Precomputing features for {total_states:,} states '
@@ -137,15 +81,8 @@ def precompute_features_for_puzzles(puzzles, verbose=True):
     return features_array, index_lookup
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Build flashcard index lists
-# ─────────────────────────────────────────────────────────────────────────────
 def build_flashcard_indices(puzzles, index_lookup):
-    """
-    Convert each puzzle's flashcards into pairs of numpy arrays:
-        (good_indices, bad_indices)
-    where each index points into the standardised features array.
-    """
     flashcards = []
     for puzzle in puzzles:
         pid = puzzle['puzzle_id']
@@ -162,22 +99,8 @@ def build_flashcard_indices(puzzles, index_lookup):
     return flashcards
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Per-flashcard loss + gradient (vectorised inside one flashcard)
-# ─────────────────────────────────────────────────────────────────────────────
 def flashcard_loss_and_grad(good_idx, bad_idx, F, w, T):
-    """
-    Compute per-flashcard loss and gradient contribution.
-
-    Args:
-        good_idx : indices of good candidates into F (1D int array)
-        bad_idx  : indices of bad candidates into F (1D int array)
-        F        : (N_states, 10) standardised feature matrix
-        w        : (10,) current weights
-        T        : float temperature
-    Returns:
-        loss (float), grad (10,)
-    """
     good_feats = F[good_idx]   # (n_good, 10)
     bad_feats  = F[bad_idx]    # (n_bad, 10)
     all_feats  = np.vstack([good_feats, bad_feats])  # (k, 10)
@@ -204,7 +127,6 @@ def flashcard_loss_and_grad(good_idx, bad_idx, F, w, T):
 
 
 def total_loss_and_grad(flashcards, F, w, T, gamma):
-    """Average loss + gradient across all flashcards + regularisation."""
     total_loss = 0.0
     total_grad = np.zeros(NUM_FEATURES, dtype=np.float64)
     n = len(flashcards)
@@ -220,7 +142,6 @@ def total_loss_and_grad(flashcards, F, w, T, gamma):
 
 
 def evaluate_loss(flashcards, F, w, T):
-    """Compute loss only (no gradient) — used on held-out test set."""
     total = 0.0
     for good_idx, bad_idx in flashcards:
         loss, _ = flashcard_loss_and_grad(good_idx, bad_idx, F, w, T)
@@ -228,9 +149,7 @@ def evaluate_loss(flashcards, F, w, T):
     return total / len(flashcards)
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Driver
-# ─────────────────────────────────────────────────────────────────────────────
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--lr',           type=float, default=0.01)

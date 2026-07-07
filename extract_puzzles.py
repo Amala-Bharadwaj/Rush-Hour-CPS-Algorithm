@@ -1,26 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-extract_puzzles.py
-==================
-
-Pull puzzles from the rushcards database, convert them to our solver's
-format, and write a puzzles.txt file ready for build_dataset.py.
-
-Conversion from rushcards format to our format:
-    - 'o' (empty)   →  '.'
-    - 'A' (primary piece, "escape car") ↔ 'R' (swap with R so primary
-      lands on the label our solver expects)
-    - 'x' (wall)    →  rejected — we filter out any puzzle containing 'x'
-
-The rushcards database stores each puzzle as a string
-    "<optimal_length> <board_def> <state_count>"
-so the BFS-optimal solution length is already attached.
-
-Usage:
-    python extract_puzzles.py [output_file] [--seed N]
-                              [--easy N] [--medium N]
-                              [--hard N] [--very-hard N]
-"""
 import pickle
 import random
 import sys
@@ -39,7 +16,6 @@ BANDS = {
 
 
 def convert_board(board_def):
-    """Convert a rushcards board_def into our solver's puzzle string format."""
     out = []
     for ch in board_def:
         if ch == 'o':

@@ -1,8 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-Ablation study: try every 2^5 = 32 combination of Psi's five surcharges,
-solve the reference puzzles with each combination, record results.
-"""
 import itertools
 import time
 from final_code_optimized import solve, fill_puzzle, extract_vehicles

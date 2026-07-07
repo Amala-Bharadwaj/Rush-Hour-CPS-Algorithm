@@ -1,23 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-cps_features.py
-===============
-
-Compute the 10-feature vector for any Rush Hour state.
-
-This is the "feature extraction" half of the existing compute_phi() in
-final_code_optimized.py — same math, same helpers — but it returns the
-features themselves (as a 10-dimensional numpy array) instead of summing
-them with weights.  Training code multiplies these features by the
-weights it's learning; evaluation code can multiply by the final learned
-weights.
-
-Feature order (matches §3.1 of ALGORITHM.md and §3.2 weights order):
-
-    [ d_R, κ, B, C, E, M, D, T, G, ℓ ]
-
-At a goal state (d_R == 0) every feature is 0 by construction.
-"""
 import numpy as np
 from final_code_optimized import (
     BOARD_SIZE,
@@ -33,10 +13,6 @@ NUM_FEATURES  = len(FEATURE_NAMES)
 
 
 def compute_features(vehicles, positions, red_label, exit_col):
-    """
-    Return the 10-feature vector at this state as a numpy array.
-    Matches compute_phi()'s computation term-by-term.
-    """
     red       = vehicles[red_label]
     pos_r     = positions[red_label]
     red_front = pos_r + red['size'] - 1
@@ -164,10 +140,6 @@ HAND_TUNED_WEIGHTS = np.array(
 
 
 def verify_against_compute_phi():
-    """
-    Sanity check: feature_vector · hand_tuned_weights should match
-    compute_phi() exactly on the same state.  Used for testing only.
-    """
     import random
     from final_code_optimized import (
         fill_puzzle, extract_vehicles, compute_phi,

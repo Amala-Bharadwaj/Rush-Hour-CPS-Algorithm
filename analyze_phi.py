@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-"""Find the ACTUAL solution depth via full BFS."""
 import sys, time
 sys.stdout.reconfigure(encoding='utf-8')
 

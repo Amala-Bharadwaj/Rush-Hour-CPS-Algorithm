@@ -1,18 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-view_puzzle.py
-==============
-
-Inspect a puzzle pickle file as markdown tables.
-
-Usage:
-    python view_puzzle.py <puzzle.pkl>                  → summary
-    python view_puzzle.py <puzzle.pkl> --full           → everything
-    python view_puzzle.py <puzzle.pkl> --flashcards     → all flashcards (summary)
-    python view_puzzle.py <puzzle.pkl> --flashcard N    → detail of flashcard #N
-    python view_puzzle.py <puzzle.pkl> --distance-map   → full distance map
-    python view_puzzle.py <puzzle.pkl> --verify         → sanity-check the data
-"""
 import pickle
 import sys
 from pathlib import Path
@@ -21,11 +6,8 @@ DEFAULT_DISTANCE_MAP_PREVIEW = 10
 DEFAULT_FLASHCARDS_PREVIEW   = 10
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Output helpers
-# ─────────────────────────────────────────────────────────────────────────────
 def fmt_key(k):
-    """Render a state_key tuple as a clean parenthesised list."""
     return '(' + ', '.join(str(x) for x in k) + ')'
 
 
@@ -122,7 +104,6 @@ def print_flashcard_detail(data, index):
 
 
 def verify(data):
-    """Check internal consistency of the puzzle data."""
     print('**Verification report**')
     print()
     issues = []
@@ -182,9 +163,7 @@ def verify(data):
     print()
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Driver
-# ─────────────────────────────────────────────────────────────────────────────
 def main():
     if len(sys.argv) < 2:
         print(__doc__)

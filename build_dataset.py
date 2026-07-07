@@ -1,24 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-build_dataset.py
-================
-
-Run BFS on a list of Rush Hour puzzles and produce the training dataset.
-
-Usage:
-    python build_dataset.py <puzzles.txt> <output_dir>
-
-The input file holds one puzzle string per line (blank lines and
-'#'-prefixed lines are ignored).  For each puzzle we compute:
-
-  - the distance map (every reachable state -> true distance to goal)
-  - the flashcards (states whose neighbours include both 'good' and 'bad' moves)
-
-and write the result as a pickle file at <output_dir>/puzzle_NNNN.pkl.
-
-A corpus index is written as <output_dir>/../puzzles_index.json with the
-high-level metadata for each puzzle (no state lists, just counts).
-"""
 import json
 import pickle
 import sys
@@ -38,17 +17,8 @@ RED_LABEL = 'R'
 EXIT_COL  = 5
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Core BFS: distance-to-goal for every reachable state
-# ─────────────────────────────────────────────────────────────────────────────
 def build_distance_map(puzzle_string):
-    """
-    Returns:
-        distance_map     : dict {state_key -> int distance to nearest goal}
-        positions_by_key : dict {state_key -> {label: position}}
-        optimal_length   : int (distance from start state to nearest goal)
-        vehicles         : dict of vehicle metadata
-    """
     grid     = fill_puzzle(puzzle_string)
     vehicles = extract_vehicles(grid)
     start    = {l: vehicles[l]['pos'] for l in vehicles}
@@ -92,15 +62,8 @@ def build_distance_map(puzzle_string):
     return distance_map, positions_by_key, optimal_length, vehicles
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Flashcard construction
-# ─────────────────────────────────────────────────────────────────────────────
 def build_flashcards(distance_map, positions_by_key, vehicles):
-    """
-    Iterate every non-goal state; classify each next-state as good (distance
-    decreases by 1) or bad (anything else).  Keep states with at least one
-    good and at least one bad — those are the useful training flashcards.
-    """
     flashcards = []
     for sk, d in distance_map.items():
         if d == 0:
@@ -126,9 +89,7 @@ def build_flashcards(distance_map, positions_by_key, vehicles):
     return flashcards
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Single-puzzle pipeline
-# ─────────────────────────────────────────────────────────────────────────────
 def process_puzzle(puzzle_id, puzzle_string):
     distance_map, positions_by_key, optimal, vehicles = \
         build_distance_map(puzzle_string)
@@ -154,9 +115,7 @@ def process_puzzle(puzzle_id, puzzle_string):
     return data, summary
 
 
-# ─────────────────────────────────────────────────────────────────────────────
 # Driver
-# ─────────────────────────────────────────────────────────────────────────────
 def main():
     if len(sys.argv) != 3:
         print(__doc__)
